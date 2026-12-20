@@ -2,6 +2,7 @@ from django_filters.rest_framework import DjangoFilterBackend
 from rest_framework import viewsets, permissions, filters
 from rest_framework.decorators import action
 from rest_framework.response import Response
+from .filters import TransactionFilter
 from .models import Transaction, Category
 from .serializers import TransactionSerializer, CategorySerializer
 
@@ -20,7 +21,7 @@ class TransactionViewSet(viewsets.ModelViewSet):
     serializer_class = TransactionSerializer
     permission_classes = [permissions.IsAuthenticated]
     filter_backends = [DjangoFilterBackend, filters.OrderingFilter]
-    filterset_fields = ['category', 'transaction_type', 'date']
+    filterset_class = TransactionFilter
     ordering_fields = ['date', 'amount']
 
     def get_queryset(self):
@@ -28,6 +29,3 @@ class TransactionViewSet(viewsets.ModelViewSet):
 
     def perform_create(self, serializer):
         serializer.save(user=self.request.user)
-
-
-

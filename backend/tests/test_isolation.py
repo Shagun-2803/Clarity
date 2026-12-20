@@ -61,6 +61,18 @@ def test_foreign_category_is_indistinguishable_from_missing(as_bob, alice_catego
 
 
 @pytest.mark.django_db
+def test_filtering_by_foreign_category_leaks_nothing(as_bob, alice_tx, alice_category):
+    """?category=<alice's id> must look exactly like ?category=<id that does not exist>.
+
+    Otherwise the different status codes (200 [] vs 400) tell bob which ids exist.
+    """
+    foreign = as_bob.get(TX_URL, {"category": alice_category.id})
+    missing = as_bob.get(TX_URL, {"category": MISSING_ID})
+    assert foreign.status_code == missing.status_code
+    assert "Alice" not in foreign.content.decode()
+
+
+@pytest.mark.django_db
 def test_cannot_create_category_for_another_user(as_bob, bob, alice):
     response = as_bob.post(CAT_URL, {"name": "Sneaky", "user": alice.id}, format="json")
     assert response.status_code == 201
