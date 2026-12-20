@@ -4,7 +4,7 @@ from fractions import Fraction
 
 import pytest
 
-from transactions.ml.naive_bayes import MultinomialNB, features, tokenize
+from transactions.ml.naive_bayes import MultinomialNB, tokenize
 
 
 # --- tokenizer ----------------------------------------------------------------
@@ -21,9 +21,42 @@ def test_tokenize(text, expected):
     assert tokenize(text) == expected
 
 
-def test_features_add_transaction_type_token():
-    assert features("Uber trip", "EXPENSE") == ["uber", "trip", "__type_expense"]
-    assert features("Uber trip", None) == ["uber", "trip"]
+# --- transaction type as a separate categorical feature --------------------------
+
+def test_kind_is_independent_of_description_length():
+    """One value per document, so its probability must not be divided by word counts.
+
+    Both classes saw 'EXPENSE' twice; A has long descriptions, B short ones. For a
+    description with no known words the answer must be 50/50. (A pseudo-word
+    '__type_expense' would favour B, because B has fewer tokens to share it with.)
+    """
+    model = MultinomialNB()
+    for _ in range(2):
+        model.add(["one", "two", "three", "four", "five"], "A", kind="EXPENSE")
+        model.add(["six"], "B", kind="EXPENSE")
+    probs = model.predict_proba(["unknown"], kind="EXPENSE")
+    assert probs["A"] == pytest.approx(0.5)
+
+
+def test_kind_likelihood_is_laplace_smoothed_over_kinds():
+    model = MultinomialNB(alpha=1.0)
+    model.add(["pay"], "Salary", kind="INCOME")
+    model.add(["coffee"], "Dining", kind="EXPENSE")
+    model.add(["coffee"], "Dining", kind="EXPENSE")
+    # P(INCOME|Salary) = (1+1)/(1+2) = 2/3 ; P(INCOME|Dining) = (0+1)/(2+2) = 1/4
+    # with priors 1/3, 2/3:  Salary 2/9 vs Dining 1/6  ->  P(Salary) = (2/9)/(2/9+1/6) = 4/7
+    assert model.predict_proba(["nothing"], kind="INCOME")["Salary"] == pytest.approx(4 / 7)
+
+
+def test_unknown_kind_is_ignored(tiny):
+    assert tiny.predict_proba(["joe"], kind="SOMETHING") == tiny.predict_proba(["joe"])
+
+
+def test_remove_undoes_add_with_kind(tiny):
+    before = tiny.state()
+    tiny.add(["joe"], "Dining", kind="EXPENSE")
+    tiny.remove(["joe"], "Dining", kind="EXPENSE")
+    assert tiny.state() == before
 
 
 # --- the worked example from docs/category-classifier.md ---------------------

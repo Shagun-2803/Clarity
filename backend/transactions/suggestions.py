@@ -8,7 +8,7 @@ That means:
   * cost is one indexed query plus tokenising N short strings, which is about
     a millisecond for a few hundred transactions (see docs/category-classifier.md).
 """
-from .ml.naive_bayes import MultinomialNB, features
+from .ml.naive_bayes import MultinomialNB, tokenize
 from .models import Category, Transaction
 
 
@@ -19,14 +19,14 @@ def train_for_user(user) -> tuple[MultinomialNB, int]:
     model = MultinomialNB(alpha=1.0)
     count = 0
     for description, tx_type, category_id in rows.iterator():
-        model.add(features(description, tx_type), category_id)
+        model.add(tokenize(description), category_id, kind=tx_type)
         count += 1
     return model, count
 
 
 def suggest_categories(user, description: str, transaction_type: str | None = None, k: int = 3):
     model, trained_on = train_for_user(user)
-    top = model.top_k(features(description, transaction_type), k=k)
+    top = model.top_k(tokenize(description), k=k, kind=transaction_type)
     names = dict(Category.objects.filter(user=user, id__in=[c for c, _ in top])
                  .values_list("id", "name"))
     suggestions = [{"category": category_id, "category_name": names[category_id],
