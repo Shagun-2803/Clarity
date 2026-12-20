@@ -1,5 +1,28 @@
 # Clarity 💰
 
+> ## Based on KESHABWI/Clarity
+>
+> This repository is a fork of **[KESHABWI/Clarity](https://github.com/KESHABWI/Clarity)**,
+> licensed under the Apache License 2.0 (see [LICENSE](LICENSE)). The original
+> project and its authors deserve credit for the app's foundation; files I changed
+> are listed below and in the git history of the `feature/portfolio-extensions` branch.
+>
+> ### What I added
+>
+> - **Security fixes**: secrets and settings now come from the environment
+>   (the committed `SECRET_KEY` is refused); a user can no longer attach, or read the
+>   name of, another user's category; amounts must be positive.
+> - **Runs out of the box**: `USE_SQLITE=true` for local development, pinned
+>   dependencies on Python 3.12, a Vite dev proxy for `/api`, the missing migration
+>   committed, Docker fixes (Node 22 build, LF line endings, secrets from `.env`, static files).
+> - **Tests**: pytest-django tests for settings, migrations, data isolation and
+>   validation; vitest tests for the API client's error handling.
+> - **Docs**: [docs/task0-fixes.md](docs/task0-fixes.md) explains every fix.
+>
+> **AI-assistance disclosure:** I built these changes with the help of an AI coding
+> assistant (Claude Code). I review every change before it is merged, and each
+> one is tested and explained in `docs/`.
+
 Clarity is a modern, AI-powered financial management application designed to help users track expenses and income effortlessly. It provides a clean and intuitive interface for managing personal finances, with secure authentication, real-time transaction tracking, and intelligent expense categorization.
 
 ## 🚀 Tech Stack
@@ -60,12 +83,10 @@ The easiest way to run Clarity is using Docker Compose, which sets up the entire
    cd Clarity
    ```
 
-2. **Configure environment variables (optional):**
+2. **Configure environment variables:**
 
-   Edit `docker-compose.yml` to customize:
-   - Database credentials
-   - Django secret key
-   - CORS allowed origins
+   Copy `.env.example` to `.env` in the repository root and set `SECRET_KEY` and
+   `POSTGRES_PASSWORD`. Compose refuses to start without them.
 
 3. **Build and run the containers:**
 
@@ -92,9 +113,9 @@ The easiest way to run Clarity is using Docker Compose, which sets up the entire
 
 #### Prerequisites
 
-- Python 3.8+
-- Node.js 16+
-- PostgreSQL (or use SQLite for development)
+- Python 3.12
+- Node.js 20.19+ or 22.12+
+- No database server needed: local development uses SQLite (`USE_SQLITE=true`)
 
 #### Backend Setup
 
@@ -119,20 +140,8 @@ The easiest way to run Clarity is using Docker Compose, which sets up the entire
 
 4. **Configure environment variables:**
 
-   Create a `.env` file in the `backend` directory:
-
-   ```env
-   DEBUG=1
-   SECRET_KEY=your-secret-key-here
-   DATABASE=postgres
-   DB_ENGINE=django.db.backends.postgresql
-   DB_NAME=clarity_db
-   DB_USER=postgres
-   DB_PASSWORD=password
-   DB_HOST=localhost
-   DB_PORT=5432
-   CORS_ALLOWED_ORIGINS=http://localhost:5173
-   ```
+   Copy `backend/.env.example` to `backend/.env` and set your own `SECRET_KEY`.
+   It defaults to `DEBUG=true` and `USE_SQLITE=true`.
 
 5. **Run database migrations:**
 
@@ -166,9 +175,10 @@ The easiest way to run Clarity is using Docker Compose, which sets up the entire
    npm install
    ```
 
-3. **Configure API endpoint (if needed):**
+3. **API endpoint:**
 
-   Update the API base URL in `src/api/api.ts` if your backend runs on a different port.
+   The Vite dev server proxies `/api` to `http://127.0.0.1:8000`. Set
+   `API_PROXY_TARGET` if your backend runs elsewhere.
 
 4. **Start the development server:**
    ```bash
