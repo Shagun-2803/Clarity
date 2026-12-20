@@ -19,10 +19,17 @@
 >   to the register API; the `?category=` filter no longer reveals which category ids exist.
 > - **Demo data**: `python manage.py seed_demo` creates a `demo` user with ~6 months of
 >   realistic, reproducible transactions (recurring bills, weekly class, outliers).
-> - **Tests**: 91 pytest-django tests (auth and JWT, CRUD, per-user isolation, settings,
->   migrations, demo data) and vitest tests for the frontend API helpers.
-> - **Docs**: [docs/task0-fixes.md](docs/task0-fixes.md) and
->   [docs/seed-and-tests.md](docs/seed-and-tests.md) explain every change.
+> - **Category suggestions (replaces the old, non-working "AI suggestions")**: a
+>   multinomial Naive Bayes classifier written from scratch (tokenizer, Laplace smoothing,
+>   log-probabilities), trained per user on their own transactions, so corrections count
+>   immediately. `POST /api/transactions/suggest-category/` returns the top 3 with
+>   probabilities; the add-transaction form shows them. 95.3% accuracy / 97.1% top-3 on
+>   held-out synthetic data vs a 24.5% baseline (`python manage.py evaluate_classifier`).
+> - **Tests**: 141 pytest-django tests (auth and JWT, CRUD, per-user isolation, settings,
+>   migrations, demo data, classifier maths and API) and 17 vitest tests.
+> - **Docs**: [docs/task0-fixes.md](docs/task0-fixes.md),
+>   [docs/seed-and-tests.md](docs/seed-and-tests.md) and
+>   [docs/category-classifier.md](docs/category-classifier.md) explain every change.
 >
 > **AI-assistance disclosure:** I built these changes with the help of an AI coding
 > assistant (Claude Code). I review every change before it is merged, and each
@@ -63,7 +70,7 @@ Clarity is a modern, AI-powered financial management application designed to hel
 - 📊 **Dashboard**: Real-time overview of total balance, income, and expenses
 - 💸 **Transaction Management**: Add, view, and manage income/expense transactions
 - 🏷️ **Smart Categorization**: Organize transactions by customizable categories
-- 🤖 **AI-Powered Suggestions**: Intelligent expense categorization (optional)
+- 🤖 **Category Suggestions**: a per-user Naive Bayes classifier suggests the top 3 categories as you type (no external AI service)
 - 📱 **Responsive Design**: Beautiful UI built with TailwindCSS for all devices
 - 🐳 **Docker Ready**: Fully containerized for easy deployment
 - 🔄 **Real-time Updates**: Instant balance and transaction updates
