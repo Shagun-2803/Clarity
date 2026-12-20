@@ -11,7 +11,24 @@ class CategorySerializer(serializers.ModelSerializer):
         validated_data['user'] = self.context['request'].user
         return super().create(validated_data)
 
+class OwnCategoryField(serializers.PrimaryKeyRelatedField):
+    """A category id that must belong to the user making the request.
+
+    DRF's default field looks the id up in Category.objects.all(), which let a
+    user attach (and read the name of) another user's category. Scoping the
+    queryset makes a foreign id fail exactly like a non-existent one, so the
+    response does not even reveal whether that id exists.
+    """
+
+    def get_queryset(self):
+        request = self.context.get("request")
+        if request is None or not request.user.is_authenticated:
+            return Category.objects.none()
+        return Category.objects.filter(user=request.user)
+
+
 class TransactionSerializer(serializers.ModelSerializer):
+    category = OwnCategoryField(allow_null=True, required=False)
     category_name = serializers.ReadOnlyField(source='category.name')
 
     class Meta:
