@@ -25,11 +25,21 @@
 >   immediately. `POST /api/transactions/suggest-category/` returns the top 3 with
 >   probabilities; the add-transaction form shows them. 95.3% accuracy / 97.1% top-3 on
 >   held-out synthetic data vs a 24.5% baseline (`python manage.py evaluate_classifier`).
-> - **Tests**: 141 pytest-django tests (auth and JWT, CRUD, per-user isolation, settings,
->   migrations, demo data, classifier maths and API) and 17 vitest tests.
+> - **Spending forecast**: `GET /api/dashboard/forecast/` forecasts this month's spending
+>   per category with Holt's exponential smoothing (written by hand) from completed months,
+>   with a rolling backtest. On held-out synthetic data its average miss is 31% smaller than
+>   "same as last month" (`python manage.py evaluate_analytics`). Shown on the dashboard as
+>   a hand-drawn SVG chart with a per-category table.
+> - **Unusual transactions**: `GET /api/dashboard/anomalies/` flags expenses that are
+>   unusual for their category with a robust z-score (median and MAD of log amounts, with
+>   a fallback when MAD = 0, and categories with too little data skipped and reported).
+>   Precision 0.35 / recall 0.77 on planted outliers; the docs explain the false positives.
+> - **Tests**: 181 pytest-django tests (auth and JWT, CRUD, per-user isolation, settings,
+>   migrations, demo data, classifier, forecast and anomaly maths and APIs) and 24 vitest tests.
 > - **Docs**: [docs/task0-fixes.md](docs/task0-fixes.md),
->   [docs/seed-and-tests.md](docs/seed-and-tests.md) and
->   [docs/category-classifier.md](docs/category-classifier.md) explain every change.
+>   [docs/seed-and-tests.md](docs/seed-and-tests.md),
+>   [docs/category-classifier.md](docs/category-classifier.md) and
+>   [docs/forecast-and-anomalies.md](docs/forecast-and-anomalies.md) explain every change.
 >
 > **AI-assistance disclosure:** I built these changes with the help of an AI coding
 > assistant (Claude Code). I review every change before it is merged, and each
@@ -71,6 +81,8 @@ Clarity is a modern, AI-powered financial management application designed to hel
 - 💸 **Transaction Management**: Add, view, and manage income/expense transactions
 - 🏷️ **Smart Categorization**: Organize transactions by customizable categories
 - 🤖 **Category Suggestions**: a per-user Naive Bayes classifier suggests the top 3 categories as you type (no external AI service)
+- 📈 **Spending Forecast**: this month's expected spending per category (Holt's exponential smoothing), with a backtest against "same as last month"
+- 🚩 **Unusual Transactions**: expenses that are out of character for their category (robust z-score)
 - 📱 **Responsive Design**: Beautiful UI built with TailwindCSS for all devices
 - 🐳 **Docker Ready**: Fully containerized for easy deployment
 - 🔄 **Real-time Updates**: Instant balance and transaction updates
@@ -223,6 +235,7 @@ An API collection is available for testing. Import `backend/clarity_api_collecti
 - `GET /api/transactions/{id}/` - Retrieve a specific transaction
 - `PUT /api/transactions/{id}/` - Update a transaction
 - `DELETE /api/transactions/{id}/` - Delete a transaction
+- `POST /api/transactions/suggest-category/` - Top 3 category suggestions for a description
 
 #### Categories
 
@@ -231,7 +244,11 @@ An API collection is available for testing. Import `backend/clarity_api_collecti
 
 #### Dashboard
 
-- `GET /api/dashboard/summary/` - Get financial summary (balance, income, expenses)
+- `GET /api/dashboard/forecast/` - This month's spending forecast per category, with a backtest
+- `GET /api/dashboard/anomalies/` - Expenses that are unusual for their category
+
+(The balance, income and expense cards are computed in the browser from `GET /api/transactions/`;
+an earlier version of this README listed a `/api/dashboard/summary/` endpoint that does not exist.)
 
 ## 🗂️ Project Structure
 
