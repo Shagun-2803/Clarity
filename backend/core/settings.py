@@ -10,22 +10,53 @@ For the full list of settings and their values, see
 https://docs.djangoproject.com/en/6.0/ref/settings/
 """
 
+import os
 from pathlib import Path
+
+from django.core.exceptions import ImproperlyConfigured
+from dotenv import load_dotenv
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
 
+# Load backend/.env for local development. Variables that are already set in the
+# real environment (Docker, CI) win, because override=False.
+load_dotenv(BASE_DIR / ".env", override=False)
 
-# Quick-start development settings - unsuitable for production
-# See https://docs.djangoproject.com/en/6.0/howto/deployment/checklist/
 
-# SECURITY WARNING: keep the secret key used in production secret!
-SECRET_KEY = 'django-insecure-+2_v7esn1(l%_z1z#!#cq*f4h@0f&cd@^v!)&(vr*i6040537c'
+def env_bool(name, default=False):
+    """Read a true/false flag such as DEBUG=true or USE_SQLITE=1."""
+    value = os.environ.get(name, "").strip().lower()
+    if not value:
+        return default
+    return value in ("1", "true", "yes", "on")
 
-# SECURITY WARNING: don't run with debug turned on in production!
-DEBUG = True
 
-ALLOWED_HOSTS = ['*']  # For docker dev, update for production
+def env_list(name, default):
+    """Read a comma-separated list such as ALLOWED_HOSTS=a.com,b.com."""
+    value = os.environ.get(name, "").strip()
+    if not value:
+        return default
+    return [item.strip() for item in value.split(",") if item.strip()]
+
+
+# SECURITY: debug is off unless explicitly turned on.
+DEBUG = env_bool("DEBUG", default=False)
+
+# This key was committed to the upstream repository, so it is public and must
+# never be used to sign sessions or JWTs.
+_LEAKED_SECRET_KEY = "django-insecure-+2_v7esn1(l%_z1z#!#cq*f4h@0f&cd@^v!)&(vr*i6040537c"
+
+SECRET_KEY = os.environ.get("SECRET_KEY", "").strip()
+if SECRET_KEY == _LEAKED_SECRET_KEY:
+    raise ImproperlyConfigured("SECRET_KEY is the key that was leaked in git history; generate a new one.")
+if not SECRET_KEY:
+    if not DEBUG:
+        raise ImproperlyConfigured("SECRET_KEY must be set when DEBUG is off. See backend/.env.example.")
+    # Development-only fallback so `DEBUG=true` works out of the box.
+    SECRET_KEY = "django-insecure-local-development-only-do-not-deploy"
+
+ALLOWED_HOSTS = env_list("ALLOWED_HOSTS", ["localhost", "127.0.0.1"])
 
 
 # Application definition
@@ -82,25 +113,24 @@ WSGI_APPLICATION = 'core.wsgi.application'
 # Database
 # https://docs.djangoproject.com/en/6.0/ref/settings/#databases
 
-import os
-
-DATABASES = {
-    'default': {
-        'ENGINE': 'django.db.backends.postgresql',
-        'NAME': os.environ.get('DB_NAME', 'clarity_db'),
-        'USER': os.environ.get('DB_USER', 'postgres'),
-        'PASSWORD': os.environ.get('DB_PASSWORD', 'password'),
-        'HOST': os.environ.get('DB_HOST', 'localhost'),
-        'PORT': os.environ.get('DB_PORT', '5432'),
-    }
-}
-
-# Fallback to SQLite if DB_ENGINE is set to sqlite (optional, or just use try/except)
-if os.environ.get('DB_ENGINE') == 'sqlite':
-     DATABASES = {
+# USE_SQLITE=true: a file database, no server needed (local development).
+# Otherwise PostgreSQL, configured by DB_* variables (Docker and CI).
+if env_bool("USE_SQLITE"):
+    DATABASES = {
         'default': {
             'ENGINE': 'django.db.backends.sqlite3',
             'NAME': BASE_DIR / 'db.sqlite3',
+        }
+    }
+else:
+    DATABASES = {
+        'default': {
+            'ENGINE': 'django.db.backends.postgresql',
+            'NAME': os.environ.get('DB_NAME') or 'clarity_db',
+            'USER': os.environ.get('DB_USER') or 'postgres',
+            'PASSWORD': os.environ.get('DB_PASSWORD') or '',
+            'HOST': os.environ.get('DB_HOST') or 'localhost',
+            'PORT': os.environ.get('DB_PORT') or '5432',
         }
     }
 
@@ -148,10 +178,9 @@ STATIC_ROOT = BASE_DIR / 'staticfiles'
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 
 # CORS
-CORS_ALLOWED_ORIGINS = [
-    "http://localhost:5173",
-    "http://127.0.0.1:5173",
-]
+CORS_ALLOWED_ORIGINS = env_list(
+    "CORS_ALLOWED_ORIGINS", ["http://localhost:5173", "http://127.0.0.1:5173"]
+)
 
 from datetime import timedelta
 
