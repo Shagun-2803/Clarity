@@ -13,10 +13,11 @@ from .models import Category, Transaction
 
 UNCATEGORISED = "Uncategorised"
 # Settings chosen on dev seeds by `manage.py evaluate_analytics` (see docs/forecast-and-anomalies.md).
-FORECAST_ALPHA = None   # None = fit alpha/beta per series by grid search
-FORECAST_BETA = None
+FORECAST_ALPHA = 0.1    # fixed pair beat per-series fitting (which overfits short series)
+FORECAST_BETA = 0.05
 BACKTEST_MIN_TRAIN = 3
 ANOMALY_LOG_SCALE = True
+ANOMALY_THRESHOLD = 5.0   # best F1 on dev seeds (the textbook 3.5 flags too much here)
 
 
 def today():
@@ -87,7 +88,7 @@ def anomalies_for_user(user):
     expenses = list(Transaction.objects.filter(user=user, transaction_type="EXPENSE")
                     .select_related("category"))
     result = find_anomalies(expenses, value=lambda t: t.amount, group=lambda t: t.category_id,
-                            threshold=THRESHOLD, min_count=MIN_COUNT, log=ANOMALY_LOG_SCALE)
+                            threshold=ANOMALY_THRESHOLD, min_count=MIN_COUNT, log=ANOMALY_LOG_SCALE)
     name = _category_names(user)
     anomalies = [{
         "id": a["item"].id,
@@ -104,5 +105,5 @@ def anomalies_for_user(user):
     anomalies.sort(key=lambda a: (a["date"], abs(a["z"])), reverse=True)
     skipped = sorted(({"category_name": name(k), "count": n} for k, n in result["skipped"].items()),
                      key=lambda s: s["category_name"])
-    return {"anomalies": anomalies, "skipped": skipped, "threshold": THRESHOLD,
+    return {"anomalies": anomalies, "skipped": skipped, "threshold": ANOMALY_THRESHOLD,
             "min_count": MIN_COUNT, "log_scale": ANOMALY_LOG_SCALE}

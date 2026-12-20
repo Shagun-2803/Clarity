@@ -126,7 +126,7 @@ def test_anomalies_skip_small_categories_and_ignore_income(alice, client_for):
     body = client_for(alice).get(ANOMALY).json()
     assert body["anomalies"] == []
     assert body["skipped"] == [{"category_name": "Travel", "count": 3}]
-    assert body["min_count"] == 8 and body["threshold"] == 3.5
+    assert body["min_count"] == 8 and body["threshold"] == dashboard.ANOMALY_THRESHOLD
 
 
 @pytest.mark.django_db
