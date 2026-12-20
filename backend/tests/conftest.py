@@ -34,3 +34,10 @@ def alice_category(alice):
 def bob_transaction(bob):
     return Transaction.objects.create(user=bob, amount="12.50", transaction_type="EXPENSE",
                                       date="2026-01-05", description="Coffee")
+
+
+@pytest.fixture(autouse=True)
+def fast_password_hashing(settings):
+    """PBKDF2 is slow on purpose (~hundreds of ms per hash) to resist brute force.
+    Tests create many users, so use a fast hasher here. Tests only, never in settings.py."""
+    settings.PASSWORD_HASHERS = ["django.contrib.auth.hashers.MD5PasswordHasher"]
