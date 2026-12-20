@@ -15,9 +15,14 @@
 > - **Runs out of the box**: `USE_SQLITE=true` for local development, pinned
 >   dependencies on Python 3.12, a Vite dev proxy for `/api`, the missing migration
 >   committed, Docker fixes (Node 22 build, LF line endings, secrets from `.env`, static files).
-> - **Tests**: pytest-django tests for settings, migrations, data isolation and
->   validation; vitest tests for the API client's error handling.
-> - **Docs**: [docs/task0-fixes.md](docs/task0-fixes.md) explains every fix.
+> - **More security fixes found by tests**: Django's password validators now apply
+>   to the register API; the `?category=` filter no longer reveals which category ids exist.
+> - **Demo data**: `python manage.py seed_demo` creates a `demo` user with ~6 months of
+>   realistic, reproducible transactions (recurring bills, weekly class, outliers).
+> - **Tests**: 91 pytest-django tests (auth and JWT, CRUD, per-user isolation, settings,
+>   migrations, demo data) and vitest tests for the frontend API helpers.
+> - **Docs**: [docs/task0-fixes.md](docs/task0-fixes.md) and
+>   [docs/seed-and-tests.md](docs/seed-and-tests.md) explain every change.
 >
 > **AI-assistance disclosure:** I built these changes with the help of an AI coding
 > assistant (Claude Code). I review every change before it is merged, and each
@@ -135,7 +140,7 @@ The easiest way to run Clarity is using Docker Compose, which sets up the entire
 3. **Install dependencies:**
 
    ```bash
-   pip install -r requirements.txt
+   pip install -r requirements-dev.txt   # app + test tools
    ```
 
 4. **Configure environment variables:**
@@ -149,13 +154,19 @@ The easiest way to run Clarity is using Docker Compose, which sets up the entire
    python manage.py migrate
    ```
 
-6. **Create a superuser:**
+6. **Load demo data (optional):**
+
+   ```bash
+   python manage.py seed_demo   # user: demo / password: demo-pass-2026
+   ```
+
+7. **Create a superuser:**
 
    ```bash
    python manage.py createsuperuser
    ```
 
-7. **Start the development server:**
+8. **Start the development server:**
    ```bash
    python manage.py runserver
    ```
