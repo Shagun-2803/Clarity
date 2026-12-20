@@ -29,7 +29,10 @@ class OwnCategoryField(serializers.PrimaryKeyRelatedField):
 
 class TransactionSerializer(serializers.ModelSerializer):
     category = OwnCategoryField(allow_null=True, required=False)
-    category_name = serializers.ReadOnlyField(source='category.name')
+    # ReadOnlyField silently drops the key when category is None; a CharField
+    # with allow_null/default keeps the response shape stable (null instead).
+    category_name = serializers.CharField(source='category.name', read_only=True,
+                                          allow_null=True, default=None)
 
     class Meta:
         model = Transaction

@@ -70,6 +70,15 @@ def test_list_is_newest_first(api, alice):
 
 
 @pytest.mark.django_db
+def test_uncategorised_transaction_has_null_category_name(api, alice):
+    """The response shape should not change depending on the data."""
+    make_tx(alice)
+    item = api.get(TX_URL).json()[0]
+    assert "category_name" in item
+    assert item["category_name"] is None
+
+
+@pytest.mark.django_db
 def test_retrieve(api, alice):
     tx = make_tx(alice, description="Rent")
     response = api.get(f"{TX_URL}{tx.id}/")
