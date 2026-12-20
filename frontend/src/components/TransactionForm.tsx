@@ -6,6 +6,7 @@ import {
   shouldRequestSuggestions,
   type SuggestionResponse,
 } from "../suggestions";
+import { localDateString } from "../dates";
 
 interface Category {
   id: number;
@@ -41,7 +42,7 @@ const TransactionForm: React.FC<TransactionFormProps> = ({
     initialData?.description || "",
   );
   const [date, setDate] = useState(
-    initialData?.date || new Date().toISOString().split("T")[0],
+    initialData?.date || localDateString(),
   );
   const [categoryId, setCategoryId] = useState<string>(
     initialData?.category ? String(initialData.category) : "",
@@ -150,7 +151,7 @@ const TransactionForm: React.FC<TransactionFormProps> = ({
   const resetForm = () => {
     setAmount("");
     setDescription("");
-    setDate(new Date().toISOString().split("T")[0]);
+    setDate(localDateString());
     setCategoryId("");
     userChoseCategory.current = false;
     if (onCancel) onCancel();
