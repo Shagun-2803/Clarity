@@ -12,11 +12,15 @@ from .ml.naive_bayes import MultinomialNB, tokenize
 from .models import Category, Transaction
 
 
+# Laplace smoothing constant, chosen on dev seeds by `manage.py evaluate_classifier`.
+ALPHA = 0.25
+
+
 def train_for_user(user) -> tuple[MultinomialNB, int]:
     rows = (Transaction.objects
             .filter(user=user, category__isnull=False)
             .values_list("description", "transaction_type", "category_id"))
-    model = MultinomialNB(alpha=1.0)
+    model = MultinomialNB(alpha=ALPHA)
     count = 0
     for description, tx_type, category_id in rows.iterator():
         model.add(tokenize(description), category_id, kind=tx_type)
