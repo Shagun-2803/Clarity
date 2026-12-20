@@ -41,3 +41,9 @@ class TransactionSerializer(serializers.ModelSerializer):
     def create(self, validated_data):
         validated_data['user'] = self.context['request'].user
         return super().create(validated_data)
+
+
+class SuggestCategoryInputSerializer(serializers.Serializer):
+    description = serializers.CharField(max_length=500)  # blank/whitespace-only is rejected
+    transaction_type = serializers.ChoiceField(choices=Transaction.TRANSACTION_TYPES,
+                                               required=False)

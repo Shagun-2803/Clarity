@@ -4,7 +4,9 @@ from rest_framework.decorators import action
 from rest_framework.response import Response
 from .filters import TransactionFilter
 from .models import Transaction, Category
-from .serializers import TransactionSerializer, CategorySerializer
+from .serializers import (CategorySerializer, SuggestCategoryInputSerializer,
+                          TransactionSerializer)
+from .suggestions import suggest_categories
 
 
 class CategoryViewSet(viewsets.ModelViewSet):
@@ -29,3 +31,11 @@ class TransactionViewSet(viewsets.ModelViewSet):
 
     def perform_create(self, serializer):
         serializer.save(user=self.request.user)
+
+    @action(detail=False, methods=["post"], url_path="suggest-category")
+    def suggest_category(self, request):
+        """Top-3 categories for a description, from this user's own history."""
+        data = SuggestCategoryInputSerializer(data=request.data)
+        data.is_valid(raise_exception=True)
+        return Response(suggest_categories(request.user, data.validated_data["description"],
+                                           data.validated_data.get("transaction_type")))
