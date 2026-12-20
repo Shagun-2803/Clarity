@@ -1,0 +1,108 @@
+"""Database glue for the dashboard analytics (forecast and anomalies).
+
+The maths lives in transactions/analytics/ (pure, unit-tested). This module only
+loads the requesting user's expense rows and shapes the JSON. Everything is
+computed per request from the current data, so edits are reflected immediately.
+"""
+from django.utils import timezone
+
+from .analytics.anomalies import MIN_COUNT, THRESHOLD, find_anomalies
+from .analytics.forecast import backtest, forecast_next, mae
+from .analytics.monthly import month_key, monthly_series
+from .models import Category, Transaction
+
+UNCATEGORISED = "Uncategorised"
+# Settings chosen on dev seeds by `manage.py evaluate_analytics` (see docs/forecast-and-anomalies.md).
+FORECAST_ALPHA = None   # None = fit alpha/beta per series by grid search
+FORECAST_BETA = None
+BACKTEST_MIN_TRAIN = 3
+ANOMALY_LOG_SCALE = True
+
+
+def today():
+    """The user's 'now'; a function so tests can freeze it."""
+    return timezone.localdate()
+
+
+def _round(value):
+    return None if value is None else round(value, 2)
+
+
+def _summarise(points):
+    if not points:
+        return {"points": 0, "mae_holt": None, "mae_last_month": None}
+    actual = [p["actual"] for p in points]
+    return {
+        "points": len(points),
+        "mae_holt": _round(mae(actual, [p["holt"] for p in points])),
+        "mae_last_month": _round(mae(actual, [p["last_month"] for p in points])),
+    }
+
+
+def _category_names(user):
+    names = dict(Category.objects.filter(user=user).values_list("id", "name"))
+    return lambda category_id: names.get(category_id, UNCATEGORISED)
+
+
+def forecast_for_user(user):
+    rows = (Transaction.objects.filter(user=user, transaction_type="EXPENSE")
+            .values_list("date", "category_id", "amount"))
+    data = monthly_series(rows, today())
+    name = _category_names(user)
+
+    categories, all_points = [], []
+    for category_id, history in data["series"].items():
+        prediction = forecast_next(history, FORECAST_ALPHA, FORECAST_BETA)
+        points = backtest(history, BACKTEST_MIN_TRAIN, FORECAST_ALPHA, FORECAST_BETA)
+        all_points += points
+        categories.append({
+            "category": category_id,
+            "category_name": name(category_id),
+            "history": history,
+            "forecast": _round(prediction["value"]),
+            "method": prediction["method"],
+            "alpha": prediction["alpha"],
+            "beta": prediction["beta"],
+            "spent_so_far": _round(data["so_far"].get(category_id, 0.0)),
+            "backtest": _summarise(points),
+        })
+    categories.sort(key=lambda c: (-(c["forecast"] or 0), c["category_name"]))
+
+    forecasts = [c["forecast"] for c in categories if c["forecast"] is not None]
+    history_columns = zip(*(c["history"] for c in categories)) if categories else []
+    return {
+        "month": month_key(data["current"]),
+        "history_months": [month_key(m) for m in data["months"]],
+        "categories": categories,
+        "total": {
+            "history": [_round(sum(column)) for column in history_columns],
+            "forecast": _round(sum(forecasts)) if forecasts else None,
+            "spent_so_far": _round(sum(data["so_far"].values())),
+        },
+        "backtest": _summarise(all_points),
+    }
+
+
+def anomalies_for_user(user):
+    expenses = list(Transaction.objects.filter(user=user, transaction_type="EXPENSE")
+                    .select_related("category"))
+    result = find_anomalies(expenses, value=lambda t: t.amount, group=lambda t: t.category_id,
+                            threshold=THRESHOLD, min_count=MIN_COUNT, log=ANOMALY_LOG_SCALE)
+    name = _category_names(user)
+    anomalies = [{
+        "id": a["item"].id,
+        "date": a["item"].date.isoformat(),
+        "description": a["item"].description,
+        "category": a["item"].category_id,
+        "category_name": name(a["item"].category_id),
+        "amount": _round(float(a["item"].amount)),
+        "median": _round(a["median"]),
+        "z": round(a["z"], 2),
+        "direction": a["direction"],
+        "method": a["method"],
+    } for a in result["anomalies"]]
+    anomalies.sort(key=lambda a: (a["date"], abs(a["z"])), reverse=True)
+    skipped = sorted(({"category_name": name(k), "count": n} for k, n in result["skipped"].items()),
+                     key=lambda s: s["category_name"])
+    return {"anomalies": anomalies, "skipped": skipped, "threshold": THRESHOLD,
+            "min_count": MIN_COUNT, "log_scale": ANOMALY_LOG_SCALE}

@@ -2,6 +2,9 @@ from django_filters.rest_framework import DjangoFilterBackend
 from rest_framework import viewsets, permissions, filters
 from rest_framework.decorators import action
 from rest_framework.response import Response
+from rest_framework.views import APIView
+
+from . import dashboard
 from .filters import TransactionFilter
 from .models import Transaction, Category
 from .serializers import (CategorySerializer, SuggestCategoryInputSerializer,
@@ -39,3 +42,17 @@ class TransactionViewSet(viewsets.ModelViewSet):
         data.is_valid(raise_exception=True)
         return Response(suggest_categories(request.user, data.validated_data["description"],
                                            data.validated_data.get("transaction_type")))
+
+
+class ForecastView(APIView):
+    """Next-month spending forecast per category (Holt), with a backtest."""
+
+    def get(self, request):
+        return Response(dashboard.forecast_for_user(request.user))
+
+
+class AnomaliesView(APIView):
+    """Expenses that are unusual for their category (robust z-score)."""
+
+    def get(self, request):
+        return Response(dashboard.anomalies_for_user(request.user))
