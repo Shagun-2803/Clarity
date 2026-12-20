@@ -120,3 +120,15 @@ def test_api_requires_authentication(anon, url):
 def test_garbage_token_is_rejected(anon):
     anon.credentials(HTTP_AUTHORIZATION="Bearer not.a.jwt")
     assert anon.get("/api/transactions/").status_code == 401
+
+
+# --- password strength --------------------------------------------------------
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("weak", ["1", "password", "12345678", "grace"])
+def test_register_enforces_password_validators(anon, weak):
+    """settings.AUTH_PASSWORD_VALIDATORS must apply to the API, not only to the admin."""
+    response = anon.post(REGISTER, {"username": "grace", "password": weak}, format="json")
+    assert response.status_code == 400
+    assert "password" in response.json()
+    assert not User.objects.filter(username="grace").exists()

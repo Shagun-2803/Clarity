@@ -1,5 +1,7 @@
 import React, { useState } from "react";
+import axios from "axios";
 import { register } from "../auth/auth";
+import { formatApiErrors } from "../api/errors";
 import { useNavigate, Link } from "react-router-dom";
 
 const Register = () => {
@@ -15,7 +17,9 @@ const Register = () => {
       await register(username, email, password);
       navigate("/login");
     } catch (err) {
-      setError("Registration failed. Username might be taken.");
+      // Show the server's reasons (e.g. "This password is too common.").
+      const data = axios.isAxiosError(err) ? err.response?.data : undefined;
+      setError(formatApiErrors(data, "Registration failed. Please try again."));
     }
   };
 
@@ -25,7 +29,9 @@ const Register = () => {
         <h2 className="text-2xl font-bold mb-6 text-center text-gray-800">
           Join Clarity
         </h2>
-        {error && <p className="text-red-500 text-sm mb-4">{error}</p>}
+        {error && (
+          <p className="text-red-500 text-sm mb-4 whitespace-pre-line">{error}</p>
+        )}
         <form onSubmit={handleSubmit} className="space-y-4">
           <div>
             <label className="block text-gray-700 text-sm font-bold mb-2">
