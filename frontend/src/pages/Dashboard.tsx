@@ -4,6 +4,8 @@ import { logout } from "../auth/auth";
 import { useNavigate } from "react-router-dom";
 import TransactionForm from "../components/TransactionForm";
 import TransactionList from "../components/TransactionList";
+import ForecastPanel from "../components/ForecastPanel";
+import AnomalyList from "../components/AnomalyList";
 
 // Types (Ideally move to a types file)
 interface Transaction {
@@ -20,6 +22,8 @@ const Dashboard = () => {
   const [transactions, setTransactions] = useState<Transaction[]>([]);
   const [summary, setSummary] = useState({ income: 0, expense: 0, balance: 0 });
   const [showAddForm, setShowAddForm] = useState(false);
+  // Bumped after every successful fetch so the analytics panels reload with the data.
+  const [dataVersion, setDataVersion] = useState(0);
   const navigate = useNavigate();
 
   useEffect(() => {
@@ -31,6 +35,7 @@ const Dashboard = () => {
       const response = await api.get("transactions/");
       setTransactions(response.data);
       calculateSummary(response.data);
+      setDataVersion((v) => v + 1);
     } catch (error) {
       console.error("Error fetching transactions", error);
     }
@@ -96,6 +101,13 @@ const Dashboard = () => {
               -${summary.expense.toFixed(2)}
             </p>
           </div>
+        </div>
+
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-8">
+          <div className="lg:col-span-2">
+            <ForecastPanel refreshKey={dataVersion} />
+          </div>
+          <AnomalyList refreshKey={dataVersion} />
         </div>
 
         <div className="flex justify-between items-center mb-6">
