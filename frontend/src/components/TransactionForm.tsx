@@ -1,16 +1,34 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import api from "../api/api";
+import {
+  autoSelectCategory,
+  formatProbability,
+  shouldRequestSuggestions,
+  type SuggestionResponse,
+} from "../suggestions";
 
 interface Category {
   id: number;
   name: string;
 }
 
+export interface TransactionData {
+  id: number;
+  amount: string;
+  transaction_type: "INCOME" | "EXPENSE";
+  date: string;
+  description: string;
+  category: number | null;
+}
+
 interface TransactionFormProps {
   onTransactionAdded: () => void;
-  initialData?: any;
+  initialData?: TransactionData;
   onCancel?: () => void;
 }
+
+// Wait until the user pauses typing before asking the server.
+const SUGGEST_DELAY_MS = 400;
 
 const TransactionForm: React.FC<TransactionFormProps> = ({
   onTransactionAdded,
@@ -22,63 +40,76 @@ const TransactionForm: React.FC<TransactionFormProps> = ({
   const [description, setDescription] = useState(
     initialData?.description || "",
   );
-  const [isSuggesting, setIsSuggesting] = useState(false);
   const [date, setDate] = useState(
     initialData?.date || new Date().toISOString().split("T")[0],
   );
-  const [categoryId, setCategoryId] = useState(initialData?.category || "");
+  const [categoryId, setCategoryId] = useState<string>(
+    initialData?.category ? String(initialData.category) : "",
+  );
   const [categories, setCategories] = useState<Category[]>([]);
   const [newCategory, setNewCategory] = useState("");
   const [isAddingCategory, setIsAddingCategory] = useState(false);
 
+  // Suggestions are stored together with the input they answer, so a reply to an
+  // older description is never shown for the current one.
+  const [result, setResult] = useState<{
+    key: string;
+    data: SuggestionResponse;
+  } | null>(null);
+  // Once the user picks a category themselves, suggestions never overwrite it.
+  const userChoseCategory = useRef(Boolean(initialData));
+
+  const isEditing = Boolean(initialData);
+  const wantSuggestions = shouldRequestSuggestions(description, isEditing);
+  const requestKey = `${type}|${description.trim()}`;
+  const current =
+    wantSuggestions && result?.key === requestKey ? result.data : null;
+  const isSuggesting = wantSuggestions && result?.key !== requestKey;
+
   useEffect(() => {
-    fetchCategories();
+    let active = true;
+    api
+      .get<Category[]>("categories/")
+      .then((response) => {
+        if (active) setCategories(response.data);
+      })
+      .catch((error) => console.error("Error fetching categories", error));
+    return () => {
+      active = false;
+    };
   }, []);
 
-  // AI Suggestion logic
   useEffect(() => {
-    if (description.length > 3 && !categoryId && !initialData) {
-      const timer = setTimeout(() => {
-        getAiSuggestion();
-      }, 1000);
-      return () => clearTimeout(timer);
-    }
-  }, [description]);
-
-  const getAiSuggestion = async () => {
-    setIsSuggesting(true);
-    try {
-      const response = await api.post("transactions/suggest-category/", {
-        description,
-      });
-      const suggestedName = response.data.category;
-
-      if (suggestedName) {
-        // Try to find a match in existing categories
-        const match = categories.find(
-          (c) => c.name.toLowerCase() === suggestedName.toLowerCase(),
+    if (!wantSuggestions) return;
+    const controller = new AbortController();
+    const timer = setTimeout(async () => {
+      try {
+        const response = await api.post<SuggestionResponse>(
+          "transactions/suggest-category/",
+          { description: description.trim(), transaction_type: type },
+          { signal: controller.signal },
         );
-        if (match) {
-          setCategoryId(match.id);
-        } else {
-          // If no match, we could offer to create it or just show a small tip
-          console.log("AI suggested a new category:", suggestedName);
+        setResult({ key: requestKey, data: response.data });
+        const pick = autoSelectCategory(
+          response.data.suggestions,
+          userChoseCategory.current,
+        );
+        if (pick !== null) setCategoryId(String(pick));
+      } catch (error) {
+        if (!controller.signal.aborted) {
+          console.error("Category suggestion failed", error);
         }
       }
-    } catch (error) {
-      console.error("AI suggestion failed", error);
-    } finally {
-      setIsSuggesting(false);
-    }
-  };
+    }, SUGGEST_DELAY_MS);
+    return () => {
+      clearTimeout(timer);
+      controller.abort(); // a newer keystroke makes this request obsolete
+    };
+  }, [wantSuggestions, description, type, requestKey]);
 
-  const fetchCategories = async () => {
-    try {
-      const response = await api.get("categories/");
-      setCategories(response.data);
-    } catch (error) {
-      console.error("Error fetching categories", error);
-    }
+  const chooseCategory = (id: string) => {
+    userChoseCategory.current = true;
+    setCategoryId(id);
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -88,7 +119,7 @@ const TransactionForm: React.FC<TransactionFormProps> = ({
       transaction_type: type,
       description,
       date,
-      category: categoryId,
+      category: categoryId || null,
     };
 
     try {
@@ -108,7 +139,7 @@ const TransactionForm: React.FC<TransactionFormProps> = ({
     try {
       const response = await api.post("categories/", { name: newCategory });
       setCategories([...categories, response.data]);
-      setCategoryId(response.data.id);
+      chooseCategory(String(response.data.id));
       setNewCategory("");
       setIsAddingCategory(false);
     } catch (error) {
@@ -121,6 +152,7 @@ const TransactionForm: React.FC<TransactionFormProps> = ({
     setDescription("");
     setDate(new Date().toISOString().split("T")[0]);
     setCategoryId("");
+    userChoseCategory.current = false;
     if (onCancel) onCancel();
   };
 
@@ -138,6 +170,7 @@ const TransactionForm: React.FC<TransactionFormProps> = ({
             <input
               type="number"
               step="0.01"
+              min="0.01"
               className="w-full px-3 py-2 border border-gray-300 rounded focus:outline-none focus:border-indigo-500"
               value={amount}
               onChange={(e) => setAmount(e.target.value)}
@@ -151,12 +184,32 @@ const TransactionForm: React.FC<TransactionFormProps> = ({
             <select
               className="w-full px-3 py-2 border border-gray-300 rounded focus:outline-none focus:border-indigo-500"
               value={type}
-              onChange={(e) => setType(e.target.value)}
+              onChange={(e) =>
+                setType(e.target.value as TransactionData["transaction_type"])
+              }
             >
               <option value="EXPENSE">Expense</option>
               <option value="INCOME">Income</option>
             </select>
           </div>
+        </div>
+
+        <div className="relative">
+          <label className="block text-gray-700 text-sm font-bold mb-2">
+            Description
+          </label>
+          <input
+            type="text"
+            className="w-full px-3 py-2 border border-gray-300 rounded focus:outline-none focus:border-indigo-500"
+            placeholder="e.g. Trader Joe's"
+            value={description}
+            onChange={(e) => setDescription(e.target.value)}
+          />
+          {isSuggesting && (
+            <span className="absolute right-3 top-9 text-xs text-indigo-500 animate-pulse">
+              Suggesting…
+            </span>
+          )}
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -205,7 +258,7 @@ const TransactionForm: React.FC<TransactionFormProps> = ({
                 <select
                   className="w-full px-3 py-2 border border-gray-300 rounded focus:outline-none focus:border-indigo-500"
                   value={categoryId}
-                  onChange={(e) => setCategoryId(e.target.value)}
+                  onChange={(e) => chooseCategory(e.target.value)}
                 >
                   <option value="">Select Category</option>
                   {categories.map((c) => (
@@ -226,22 +279,45 @@ const TransactionForm: React.FC<TransactionFormProps> = ({
           </div>
         </div>
 
-        <div className="relative">
-          <label className="block text-gray-700 text-sm font-bold mb-2">
-            Description
-          </label>
-          <input
-            type="text"
-            className="w-full px-3 py-2 border border-gray-300 rounded focus:outline-none focus:border-indigo-500"
-            value={description}
-            onChange={(e) => setDescription(e.target.value)}
-          />
-          {isSuggesting && (
-            <span className="absolute right-3 top-9 text-xs text-indigo-500 animate-pulse">
-              AI Suggesting...
-            </span>
-          )}
-        </div>
+        {current && (
+          <div aria-live="polite" data-testid="category-suggestions">
+            {current.suggestions.length > 0 ? (
+              <>
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-sm text-gray-600">Suggested:</span>
+                  {current.suggestions.map((s) => {
+                    const selected = categoryId === String(s.category);
+                    return (
+                      <button
+                        key={s.category}
+                        type="button"
+                        onClick={() => chooseCategory(String(s.category))}
+                        className={`px-3 py-1 rounded-full text-sm border transition ${
+                          selected
+                            ? "bg-indigo-600 text-white border-indigo-600"
+                            : "bg-white text-indigo-700 border-indigo-200 hover:bg-indigo-50"
+                        }`}
+                      >
+                        {s.category_name}{" "}
+                        <span className={selected ? "text-indigo-100" : "text-gray-500"}>
+                          {formatProbability(s.probability)}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+                <p className="text-xs text-gray-400 mt-1">
+                  Naive Bayes model trained on your {current.trained_on}{" "}
+                  categorised transactions. Correct the category and it learns.
+                </p>
+              </>
+            ) : (
+              <p className="text-xs text-gray-400">
+                Categorise a few transactions and suggestions will appear here.
+              </p>
+            )}
+          </div>
+        )}
 
         <div className="flex justify-end gap-2">
           {onCancel && (
