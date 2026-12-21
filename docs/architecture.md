@@ -35,11 +35,13 @@ flowchart LR
 
     db[("PostgreSQL 15<br/>(SQLite with USE_SQLITE=true)")]
 
-    user --> FE
-    apiclient -- "HTTP + Authorization: Bearer" --> vite
+    user --> pages
+    apiclient -- "JSON + Authorization: Bearer" --> vite
     apiclient --> nginx
-    vite --> BE
-    nginx --> BE
+    vite --> auth
+    vite --> views
+    nginx --> auth
+    nginx --> views
     auth --> db
     sec --> db
     glue --> db
