@@ -71,6 +71,7 @@ INSTALLED_APPS = [
     # Third party
     'rest_framework',
     'rest_framework_simplejwt',
+    'drf_spectacular',
     
     # Local apps
     'users',
@@ -192,6 +193,23 @@ REST_FRAMEWORK = {
     'DEFAULT_PERMISSION_CLASSES': (
         'rest_framework.permissions.IsAuthenticated',
     ),
+    # OpenAPI 3 schema generation (drf-spectacular): /api/schema/, /api/docs/, /api/redoc/
+    'DEFAULT_SCHEMA_CLASS': 'drf_spectacular.openapi.AutoSchema',
+}
+
+SPECTACULAR_SETTINGS = {
+    'TITLE': 'Clarity API',
+    'DESCRIPTION': (
+        'Personal finance tracker. Log in with POST /api/auth/login/, then send the access '
+        'token as "Authorization: Bearer YOUR_ACCESS_TOKEN" (or paste it into the Authorize button). '
+        'Every transaction, category and analytics endpoint only sees the requesting user\'s data.'
+    ),
+    'VERSION': '1.0.0',
+    # The schema itself is public: it describes the API, it contains no user data.
+    'SERVE_PERMISSIONS': ['rest_framework.permissions.AllowAny'],
+    'SERVE_INCLUDE_SCHEMA': False,
+    # Separate request/response components, so read-only fields are not shown as inputs.
+    'COMPONENT_SPLIT_REQUEST': True,
 }
 
 SIMPLE_JWT = {
