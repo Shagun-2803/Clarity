@@ -40,14 +40,20 @@
 >   missed payment). Each series has its period, monthly cost and next expected date.
 >   Precision 0.93 / recall 0.93 on noisy held-out data vs 0.27 precision without the gap
 >   test (`python manage.py evaluate_recurring`).
-> - **Tests**: 207 pytest-django tests (auth and JWT, CRUD, per-user isolation, settings,
+> - **CI and API docs**: GitHub Actions runs the backend tests on PostgreSQL, a
+>   missing-migrations check, frontend lint/tests/build, and a Docker Compose smoke test
+>   through nginx. OpenAPI docs at `/api/docs/` (drf-spectacular), with a test that the
+>   documented response shapes match the real responses. Upstream lint errors fixed.
+> - **Tests**: 214 pytest-django tests (auth and JWT, CRUD, per-user isolation, settings,
 >   migrations, demo data, classifier, forecast, anomaly and recurring-payment maths and
->   APIs) and 32 vitest tests.
+>   APIs, API docs) and 34 vitest tests.
 > - **Docs**: [docs/task0-fixes.md](docs/task0-fixes.md),
 >   [docs/seed-and-tests.md](docs/seed-and-tests.md),
 >   [docs/category-classifier.md](docs/category-classifier.md),
->   [docs/forecast-and-anomalies.md](docs/forecast-and-anomalies.md) and
->   [docs/recurring-payments.md](docs/recurring-payments.md) explain every change.
+>   [docs/forecast-and-anomalies.md](docs/forecast-and-anomalies.md),
+>   [docs/recurring-payments.md](docs/recurring-payments.md),
+>   [docs/ci-and-api-docs.md](docs/ci-and-api-docs.md) and
+>   [docs/architecture.md](docs/architecture.md) explain every change.
 >
 > **AI-assistance disclosure:** I built these changes with the help of an AI coding
 > assistant (Claude Code). I review every change before it is merged, and each
@@ -96,138 +102,94 @@ Clarity is a modern, AI-powered financial management application designed to hel
 - 🐳 **Docker Ready**: Fully containerized for easy deployment
 - 🔄 **Real-time Updates**: Instant balance and transaction updates
 
-## 🛠️ Setup Instructions
+## 🛠️ How to Run
 
-### Option 1: Docker Setup (Recommended)
+Verified on 2026-12-21 from a fresh `git clone` of this branch on Windows 11 (Python 3.12.10,
+Node 24): each local-development step below was run in order (calling the venv's Python
+directly instead of activating it), all tests passed, and the demo login worked in a
+browser. CI runs the same backend and frontend steps on Linux on every push.
 
-The easiest way to run Clarity is using Docker Compose, which sets up the entire stack (PostgreSQL, Django backend, React frontend) with a single command.
+### Option 1: Local development (no Docker, no database server)
 
-#### Prerequisites
+Needs **Python 3.12** and **Node.js 20.19+ or 22.12+**. Local development uses SQLite
+(`USE_SQLITE=true`), so there is nothing else to install.
 
-- Docker
-- Docker Compose
+**Backend** (terminal 1):
 
-#### Steps
+```bash
+git clone https://github.com/Shagun-2803/Clarity.git
+cd Clarity/backend
+python3.12 -m venv venv                 # Windows: py -3.12 -m venv venv
+source venv/bin/activate                # Windows (PowerShell): venv\Scripts\Activate.ps1
+pip install -r requirements-dev.txt     # app + test tools
+cp .env.example .env                    # Windows: Copy-Item .env.example .env
+python -c "import secrets; print(secrets.token_urlsafe(50))"
+#   ^ paste the output into backend/.env as SECRET_KEY=...
+python manage.py migrate
+python manage.py seed_demo              # demo user: demo / demo-pass-2026
+python manage.py runserver              # http://127.0.0.1:8000
+```
 
-1. **Clone the repository:**
+**Frontend** (terminal 2):
 
-   ```bash
-   git clone <repository-url>
-   cd Clarity
-   ```
+```bash
+cd Clarity/frontend
+npm ci
+npm run dev                             # http://localhost:5173
+```
 
-2. **Configure environment variables:**
+Open http://localhost:5173 and log in as **demo / demo-pass-2026**. The Vite dev server
+proxies `/api` to `http://127.0.0.1:8000` (set `API_PROXY_TARGET` to change it).
 
-   Copy `.env.example` to `.env` in the repository root and set `SECRET_KEY` and
-   `POSTGRES_PASSWORD`. Compose refuses to start without them.
+**API docs:** http://127.0.0.1:8000/api/docs/ (Swagger UI; log in with
+`POST /api/auth/login/`, then paste the `access` token into *Authorize*) or `/api/redoc/`.
 
-3. **Build and run the containers:**
+**Tests and checks** (the same as CI):
 
-   ```bash
-   docker-compose up --build
-   ```
+```bash
+cd backend && pytest                                   # 214 tests
+python manage.py makemigrations --check --dry-run      # models and migrations agree
+python manage.py spectacular --validate --fail-on-warn --file openapi.yml
+cd ../frontend && npm run lint && npm test && npm run build   # 34 tests
+```
 
-4. **Access the application:**
-   - Frontend: `http://localhost`
-   - Backend API: `http://localhost/api/`
+**Evaluations** behind the numbers in `docs/` (deterministic, a few seconds each):
 
-5. **Create a superuser (optional):**
+```bash
+python manage.py evaluate_classifier
+python manage.py evaluate_analytics
+python manage.py evaluate_recurring
+```
 
-   ```bash
-   docker-compose exec backend python manage.py createsuperuser
-   ```
+### Option 2: Docker Compose (PostgreSQL, gunicorn, nginx)
 
-6. **Stop the application:**
-   ```bash
-   docker-compose down
-   ```
+Needs Docker with Compose v2. This is the setup the CI "Docker Compose smoke test" job
+starts and tests on every push (`.github/scripts/smoke_test.sh`).
 
-### Option 2: Local Development Setup
+```bash
+cp .env.example .env        # then set SECRET_KEY and POSTGRES_PASSWORD (compose refuses to start without them)
+docker compose up --build   # http://localhost (nginx serves the app and proxies /api)
+docker compose exec backend python manage.py seed_demo    # optional demo data
+docker compose exec backend python manage.py createsuperuser   # optional, for /admin/
+docker compose down         # add -v to also delete the database volume
+```
 
-#### Prerequisites
+Migrations and `collectstatic` run automatically when the backend container starts.
 
-- Python 3.12
-- Node.js 20.19+ or 22.12+
-- No database server needed: local development uses SQLite (`USE_SQLITE=true`)
+## 🏗️ Architecture
 
-#### Backend Setup
-
-1. **Navigate to the backend directory:**
-
-   ```bash
-   cd backend
-   ```
-
-2. **Create and activate a virtual environment:**
-
-   ```bash
-   python -m venv venv
-   source venv/bin/activate  # On Windows: venv\Scripts\activate
-   ```
-
-3. **Install dependencies:**
-
-   ```bash
-   pip install -r requirements-dev.txt   # app + test tools
-   ```
-
-4. **Configure environment variables:**
-
-   Copy `backend/.env.example` to `backend/.env` and set your own `SECRET_KEY`.
-   It defaults to `DEBUG=true` and `USE_SQLITE=true`.
-
-5. **Run database migrations:**
-
-   ```bash
-   python manage.py migrate
-   ```
-
-6. **Load demo data (optional):**
-
-   ```bash
-   python manage.py seed_demo   # user: demo / password: demo-pass-2026
-   ```
-
-7. **Create a superuser:**
-
-   ```bash
-   python manage.py createsuperuser
-   ```
-
-8. **Start the development server:**
-   ```bash
-   python manage.py runserver
-   ```
-   The backend will run at `http://127.0.0.1:8000/`
-
-#### Frontend Setup
-
-1. **Navigate to the frontend directory:**
-
-   ```bash
-   cd frontend
-   ```
-
-2. **Install dependencies:**
-
-   ```bash
-   npm install
-   ```
-
-3. **API endpoint:**
-
-   The Vite dev server proxies `/api` to `http://127.0.0.1:8000`. Set
-   `API_PROXY_TARGET` if your backend runs elsewhere.
-
-4. **Start the development server:**
-   ```bash
-   npm run dev
-   ```
-   The frontend will run at `http://localhost:5173/`
+See [docs/architecture.md](docs/architecture.md) for the Mermaid component and request
+diagrams. In short: React talks to Django REST Framework over JSON with JWT auth; every
+query is scoped to the logged-in user; the classifier and analytics are pure-Python
+modules (`transactions/ml/`, `transactions/analytics/`) with their own unit tests, called
+per request by thin database glue.
 
 ## 📡 API Documentation
 
-An API collection is available for testing. Import `backend/clarity_api_collection.json` into Postman or Insomnia to explore all available endpoints.
+Interactive, always-current docs are generated from the code with drf-spectacular:
+**`/api/docs/`** (Swagger UI), `/api/redoc/`, and the raw OpenAPI 3 schema at `/api/schema/`
+(CI also uploads it as the `openapi-schema` artifact). The older Postman collection
+`backend/clarity_api_collection.json` from upstream does not cover the new endpoints.
 
 ### Key Endpoints
 
@@ -264,66 +226,57 @@ an earlier version of this README listed a `/api/dashboard/summary/` endpoint th
 
 ```
 Clarity/
-├── backend/                 # Django backend
-│   ├── core/               # Project settings
-│   ├── transactions/       # Transaction app
-│   ├── users/              # User authentication app
-│   ├── Dockerfile          # Backend Docker configuration
-│   ├── entrypoint.sh       # Docker entrypoint script
-│   └── requirements.txt    # Python dependencies
-├── frontend/               # React frontend
+├── .github/
+│   ├── workflows/ci.yml       # CI: backend (PostgreSQL), frontend, Docker smoke test
+│   └── scripts/smoke_test.sh  # end-to-end checks against the running compose stack
+├── backend/
+│   ├── core/                  # settings (env-driven), URLs, API docs routes
+│   ├── users/                 # registration (with password validation)
+│   ├── transactions/
+│   │   ├── ml/                # Naive Bayes classifier + evaluation metrics (pure)
+│   │   ├── analytics/         # forecast, anomalies, monthly series, recurring (pure)
+│   │   ├── management/commands/  # seed_demo, evaluate_* commands
+│   │   ├── dashboard.py       # analytics glue: user's rows in, JSON out
+│   │   ├── suggestions.py     # classifier glue
+│   │   ├── schema.py          # OpenAPI shapes of the custom endpoints
+│   │   └── demo_data.py       # reproducible synthetic data generator (pure)
+│   ├── tests/                 # pytest-django suite
+│   ├── Dockerfile, entrypoint.sh
+│   └── requirements.txt, requirements-dev.txt
+├── frontend/
 │   ├── src/
-│   │   ├── api/           # API client configuration
-│   │   ├── components/    # React components
-│   │   ├── pages/         # Page components
-│   │   └── App.tsx        # Main app component
-│   ├── nginx/             # Nginx configuration
-│   ├── Dockerfile         # Frontend Docker configuration
-│   └── package.json       # Node dependencies
-├── docker-compose.yml     # Docker Compose configuration
-└── README.md             # This file
+│   │   ├── api/               # axios client with JWT refresh
+│   │   ├── components/        # forms, lists, ForecastChart (SVG), NavBar, ...
+│   │   ├── pages/             # Login, Register, Dashboard, Subscriptions
+│   │   └── *.ts               # pure helpers with *.test.ts (vitest)
+│   ├── nginx/nginx.conf, Dockerfile
+├── docs/                      # one document per task + architecture
+└── docker-compose.yml
 ```
 
 ## 🚢 Deployment
 
-### Using Docker Compose (Production)
-
-1. **Update environment variables** in `docker-compose.yml`:
-   - Set `DEBUG=0`
-   - Use a strong `SECRET_KEY`
-   - Update database credentials
-   - Configure `CORS_ALLOWED_ORIGINS` with your domain
-
-2. **Build and deploy:**
-
-   ```bash
-   docker-compose up -d --build
-   ```
-
-3. **Collect static files:**
-
-   ```bash
-   docker-compose exec backend python manage.py collectstatic --noinput
-   ```
-
-4. **Run migrations:**
-   ```bash
-   docker-compose exec backend python manage.py migrate
-   ```
+The Docker Compose setup above is production-shaped (DEBUG off, gunicorn, nginx,
+PostgreSQL, secrets from `.env`). For a real deployment also put it behind HTTPS, set
+`ALLOWED_HOSTS` and `CORS_ALLOWED_ORIGINS` to your domain, and back up the
+`postgres_data` volume.
 
 ### Environment Variables
 
-| Variable               | Description          | Default            |
-| ---------------------- | -------------------- | ------------------ |
-| `DEBUG`                | Django debug mode    | `0`                |
-| `SECRET_KEY`           | Django secret key    | `changeme_in_prod` |
-| `DATABASE`             | Database type        | `postgres`         |
-| `DB_NAME`              | Database name        | `clarity_db`       |
-| `DB_USER`              | Database user        | `postgres`         |
-| `DB_PASSWORD`          | Database password    | `password`         |
-| `DB_HOST`              | Database host        | `db`               |
-| `DB_PORT`              | Database port        | `5432`             |
-| `CORS_ALLOWED_ORIGINS` | Allowed CORS origins | `http://localhost` |
+Read by `backend/core/settings.py` (from the environment, or `backend/.env` locally).
+
+| Variable | Meaning | Default |
+| --- | --- | --- |
+| `SECRET_KEY` | Signs sessions and JWTs. **Required when `DEBUG` is off**; the key leaked in upstream history is refused | none (dev-only fallback when `DEBUG=true`) |
+| `DEBUG` | Django debug mode | `false` |
+| `USE_SQLITE` | Use `backend/db.sqlite3` instead of PostgreSQL | `false` |
+| `DB_NAME`, `DB_USER`, `DB_PASSWORD`, `DB_HOST`, `DB_PORT` | PostgreSQL connection | `clarity_db`, `postgres`, empty, `localhost`, `5432` |
+| `ALLOWED_HOSTS` | Comma-separated host names | `localhost,127.0.0.1` |
+| `CORS_ALLOWED_ORIGINS` | Comma-separated origins | `http://localhost:5173,http://127.0.0.1:5173` |
+| `DEMO_PASSWORD` | Password for `seed_demo` | `demo-pass-2026` |
+| `DATABASE` | `postgres` makes the Docker entrypoint wait for the database | unset |
+
+The root `.env` used by Docker Compose holds `SECRET_KEY` and `POSTGRES_PASSWORD`.
 
 ## 🤝 Contributing
 
