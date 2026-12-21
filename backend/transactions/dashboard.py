@@ -1,14 +1,19 @@
-"""Database glue for the dashboard analytics (forecast and anomalies).
+"""Database glue for the analytics endpoints (forecast, anomalies, recurring payments).
 
 The maths lives in transactions/analytics/ (pure, unit-tested). This module only
 loads the requesting user's expense rows and shapes the JSON. Everything is
 computed per request from the current data, so edits are reflected immediately.
 """
+from collections import Counter
+
 from django.utils import timezone
 
 from .analytics.anomalies import MIN_COUNT, THRESHOLD, find_anomalies
 from .analytics.forecast import backtest, forecast_next, mae
 from .analytics.monthly import month_key, monthly_series
+from .analytics.recurring import MIN_OCCURRENCES as RECURRING_MIN_OCCURRENCES
+from .analytics.recurring import MIN_SHARE as RECURRING_MIN_SHARE
+from .analytics.recurring import find_recurring
 from .models import Category, Transaction
 
 UNCATEGORISED = "Uncategorised"
@@ -107,3 +112,41 @@ def anomalies_for_user(user):
                      key=lambda s: s["category_name"])
     return {"anomalies": anomalies, "skipped": skipped, "threshold": ANOMALY_THRESHOLD,
             "min_count": MIN_COUNT, "log_scale": ANOMALY_LOG_SCALE}
+
+
+def recurring_for_user(user):
+    """Recurring payments (subscriptions, bills, salary) found in the user's history."""
+    rows = list(Transaction.objects.filter(user=user).select_related("category"))
+    found = find_recurring(rows, date=lambda t: t.date, description=lambda t: t.description,
+                           amount=lambda t: t.amount, kind=lambda t: t.transaction_type,
+                           today=today(), min_occurrences=RECURRING_MIN_OCCURRENCES,
+                           min_share=RECURRING_MIN_SHARE)
+    series = []
+    for s in found:
+        counts = Counter(t.category_id for t in s["items"] if t.category_id is not None)
+        category = counts.most_common(1)[0][0] if counts else None
+        series.append({
+            "name": s["name"],
+            "transaction_type": s["kind"],
+            "category": category,
+            "category_name": next((t.category.name for t in s["items"]
+                                   if t.category_id == category), None) if category else None,
+            "period": s["period"],
+            "median_gap_days": s["median_gap"],
+            "share_on_schedule": s["share_on_schedule"],
+            "occurrences": s["occurrences"],
+            "first_date": s["first_date"].isoformat(),
+            "last_date": s["last_date"].isoformat(),
+            "amount": _round(s["amount"]),
+            "monthly_cost": _round(s["monthly_cost"]),
+            "next_expected": s["next_expected"].isoformat(),
+            "status": s["status"],
+            "transactions": [{"id": t.id, "date": t.date.isoformat(), "amount": _round(float(t.amount))}
+                             for t in s["items"]],
+        })
+
+    def total(kind):
+        return _round(sum(s["monthly_cost"] for s in found if s["kind"] == kind))
+
+    return {"series": series,
+            "monthly_total": {"expense": total("EXPENSE"), "income": total("INCOME")}}

@@ -35,6 +35,11 @@ class TransactionViewSet(viewsets.ModelViewSet):
     def perform_create(self, serializer):
         serializer.save(user=self.request.user)
 
+    @action(detail=False, methods=["get"])
+    def recurring(self, request):
+        """Recurring payments detected in the user's history, with next expected dates."""
+        return Response(dashboard.recurring_for_user(request.user))
+
     @action(detail=False, methods=["post"], url_path="suggest-category")
     def suggest_category(self, request):
         """Top-3 categories for a description, from this user's own history."""
