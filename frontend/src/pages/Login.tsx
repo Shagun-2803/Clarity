@@ -13,7 +13,7 @@ const Login = () => {
     try {
       await login(username, password);
       navigate("/");
-    } catch (err) {
+    } catch {
       setError("Invalid credentials");
     }
   };

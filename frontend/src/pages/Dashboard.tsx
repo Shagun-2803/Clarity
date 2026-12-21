@@ -1,10 +1,11 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import api from "../api/api";
 import TransactionForm from "../components/TransactionForm";
 import TransactionList from "../components/TransactionList";
 import ForecastPanel from "../components/ForecastPanel";
 import AnomalyList from "../components/AnomalyList";
 import NavBar from "../components/NavBar";
+import { summarize } from "../summary";
 
 // Types (Ideally move to a types file)
 interface Transaction {
@@ -19,35 +20,30 @@ interface Transaction {
 
 const Dashboard = () => {
   const [transactions, setTransactions] = useState<Transaction[]>([]);
-  const [summary, setSummary] = useState({ income: 0, expense: 0, balance: 0 });
   const [showAddForm, setShowAddForm] = useState(false);
   // Bumped after every successful fetch so the analytics panels reload with the data.
   const [dataVersion, setDataVersion] = useState(0);
 
+  const summary = useMemo(() => summarize(transactions), [transactions]);
+
+  // Bumping reloadKey refetches the list (after an add, edit or delete).
+  const [reloadKey, setReloadKey] = useState(0);
+  const fetchTransactions = useCallback(() => setReloadKey((k) => k + 1), []);
+
   useEffect(() => {
-    fetchTransactions();
-  }, []);
-
-  const fetchTransactions = async () => {
-    try {
-      const response = await api.get("transactions/");
-      setTransactions(response.data);
-      calculateSummary(response.data);
-      setDataVersion((v) => v + 1);
-    } catch (error) {
-      console.error("Error fetching transactions", error);
-    }
-  };
-
-  const calculateSummary = (data: Transaction[]) => {
-    let income = 0;
-    let expense = 0;
-    data.forEach((t) => {
-      if (t.transaction_type === "INCOME") income += parseFloat(t.amount);
-      else expense += parseFloat(t.amount);
-    });
-    setSummary({ income, expense, balance: income - expense });
-  };
+    let active = true; // ignore a response that arrives after a newer request or unmount
+    api
+      .get<Transaction[]>("transactions/")
+      .then((response) => {
+        if (!active) return;
+        setTransactions(response.data);
+        setDataVersion((v) => v + 1);
+      })
+      .catch((error) => console.error("Error fetching transactions", error));
+    return () => {
+      active = false;
+    };
+  }, [reloadKey]);
 
   return (
     <div className="min-h-screen bg-gray-50 flex flex-col">
