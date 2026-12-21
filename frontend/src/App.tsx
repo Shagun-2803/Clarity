@@ -8,6 +8,7 @@ import Login from "./pages/Login";
 import Register from "./pages/Register";
 import ProtectedRoute from "./components/ProtectedRoute";
 import Dashboard from "./pages/Dashboard";
+import Subscriptions from "./pages/Subscriptions";
 
 // Placeholder for Dashboard
 function App() {
@@ -19,6 +20,7 @@ function App() {
 
         <Route element={<ProtectedRoute />}>
           <Route path="/" element={<Dashboard />} />
+          <Route path="/subscriptions" element={<Subscriptions />} />
         </Route>
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>

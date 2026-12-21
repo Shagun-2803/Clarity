@@ -1,0 +1,4 @@
+# Development and test tools (not installed in the production image).
+-r requirements.txt
+pytest==9.2.0
+pytest-django==4.14.0

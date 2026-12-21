@@ -1,10 +1,11 @@
 # Build stage
-FROM node:18-alpine as build
+# Vite 7 requires Node 20.19+ or 22.12+; Node 18 is not supported.
+FROM node:22-alpine AS build
 
 WORKDIR /app
 
 COPY package*.json ./
-RUN npm install
+RUN npm ci
 
 COPY . .
 RUN npm run build

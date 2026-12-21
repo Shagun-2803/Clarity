@@ -1,9 +1,11 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import api from "../api/api";
-import { logout } from "../auth/auth";
-import { useNavigate } from "react-router-dom";
 import TransactionForm from "../components/TransactionForm";
 import TransactionList from "../components/TransactionList";
+import ForecastPanel from "../components/ForecastPanel";
+import AnomalyList from "../components/AnomalyList";
+import NavBar from "../components/NavBar";
+import { summarize } from "../summary";
 
 // Types (Ideally move to a types file)
 interface Transaction {
@@ -18,60 +20,34 @@ interface Transaction {
 
 const Dashboard = () => {
   const [transactions, setTransactions] = useState<Transaction[]>([]);
-  const [summary, setSummary] = useState({ income: 0, expense: 0, balance: 0 });
   const [showAddForm, setShowAddForm] = useState(false);
-  const navigate = useNavigate();
+  // Bumped after every successful fetch so the analytics panels reload with the data.
+  const [dataVersion, setDataVersion] = useState(0);
+
+  const summary = useMemo(() => summarize(transactions), [transactions]);
+
+  // Bumping reloadKey refetches the list (after an add, edit or delete).
+  const [reloadKey, setReloadKey] = useState(0);
+  const fetchTransactions = useCallback(() => setReloadKey((k) => k + 1), []);
 
   useEffect(() => {
-    fetchTransactions();
-  }, []);
-
-  const fetchTransactions = async () => {
-    try {
-      const response = await api.get("transactions/");
-      setTransactions(response.data);
-      calculateSummary(response.data);
-    } catch (error) {
-      console.error("Error fetching transactions", error);
-    }
-  };
-
-  const calculateSummary = (data: Transaction[]) => {
-    let income = 0;
-    let expense = 0;
-    data.forEach((t) => {
-      if (t.transaction_type === "INCOME") income += parseFloat(t.amount);
-      else expense += parseFloat(t.amount);
-    });
-    setSummary({ income, expense, balance: income - expense });
-  };
-
-  const handleLogout = () => {
-    logout();
-    navigate("/login");
-  };
+    let active = true; // ignore a response that arrives after a newer request or unmount
+    api
+      .get<Transaction[]>("transactions/")
+      .then((response) => {
+        if (!active) return;
+        setTransactions(response.data);
+        setDataVersion((v) => v + 1);
+      })
+      .catch((error) => console.error("Error fetching transactions", error));
+    return () => {
+      active = false;
+    };
+  }, [reloadKey]);
 
   return (
     <div className="min-h-screen bg-gray-50 flex flex-col">
-      <nav className="bg-white shadow">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="flex justify-between h-16">
-            <div className="flex items-center">
-              <h1 className="text-2xl font-extrabold text-transparent bg-clip-text bg-gradient-to-r from-indigo-500 to-purple-600">
-                Clarity
-              </h1>
-            </div>
-            <div className="flex items-center">
-              <button
-                onClick={handleLogout}
-                className="ml-4 px-4 py-2 border border-transparent text-sm font-medium rounded-md text-gray-700 bg-gray-100 hover:bg-gray-200 focus:outline-none"
-              >
-                Logout
-              </button>
-            </div>
-          </div>
-        </div>
-      </nav>
+      <NavBar />
 
       <main className="flex-grow max-w-7xl mx-auto py-6 px-4 sm:px-6 lg:px-8 w-full">
         {/* Summary Cards */}
@@ -96,6 +72,13 @@ const Dashboard = () => {
               -${summary.expense.toFixed(2)}
             </p>
           </div>
+        </div>
+
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-8">
+          <div className="lg:col-span-2">
+            <ForecastPanel refreshKey={dataVersion} />
+          </div>
+          <AnomalyList refreshKey={dataVersion} />
         </div>
 
         <div className="flex justify-between items-center mb-6">

@@ -12,8 +12,7 @@ then
     echo "PostgreSQL started"
 fi
 
-# Run migrations
-python manage.py makemigrations
+# Apply committed migrations (never generate new ones at deploy time)
 python manage.py migrate
 
 # Collect static files
