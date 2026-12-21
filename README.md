@@ -34,12 +34,20 @@
 >   unusual for their category with a robust z-score (median and MAD of log amounts, with
 >   a fallback when MAD = 0, and categories with too little data skipped and reported).
 >   Precision 0.35 / recall 0.77 on planted outliers; the docs explain the false positives.
-> - **Tests**: 181 pytest-django tests (auth and JWT, CRUD, per-user isolation, settings,
->   migrations, demo data, classifier, forecast and anomaly maths and APIs) and 24 vitest tests.
+> - **Subscriptions page**: `GET /api/transactions/recurring/` finds recurring payments by
+>   grouping descriptions by merchant and checking that the gaps between payments are
+>   regular (median gap near 7, 14, 30 or 365 days, and most gaps on schedule, tolerating a
+>   missed payment). Each series has its period, monthly cost and next expected date.
+>   Precision 0.93 / recall 0.93 on noisy held-out data vs 0.27 precision without the gap
+>   test (`python manage.py evaluate_recurring`).
+> - **Tests**: 207 pytest-django tests (auth and JWT, CRUD, per-user isolation, settings,
+>   migrations, demo data, classifier, forecast, anomaly and recurring-payment maths and
+>   APIs) and 32 vitest tests.
 > - **Docs**: [docs/task0-fixes.md](docs/task0-fixes.md),
 >   [docs/seed-and-tests.md](docs/seed-and-tests.md),
->   [docs/category-classifier.md](docs/category-classifier.md) and
->   [docs/forecast-and-anomalies.md](docs/forecast-and-anomalies.md) explain every change.
+>   [docs/category-classifier.md](docs/category-classifier.md),
+>   [docs/forecast-and-anomalies.md](docs/forecast-and-anomalies.md) and
+>   [docs/recurring-payments.md](docs/recurring-payments.md) explain every change.
 >
 > **AI-assistance disclosure:** I built these changes with the help of an AI coding
 > assistant (Claude Code). I review every change before it is merged, and each
@@ -83,6 +91,7 @@ Clarity is a modern, AI-powered financial management application designed to hel
 - 🤖 **Category Suggestions**: a per-user Naive Bayes classifier suggests the top 3 categories as you type (no external AI service)
 - 📈 **Spending Forecast**: this month's expected spending per category (Holt's exponential smoothing), with a backtest against "same as last month"
 - 🚩 **Unusual Transactions**: expenses that are out of character for their category (robust z-score)
+- 🔁 **Subscriptions**: recurring bills, subscriptions and income detected automatically, with monthly cost and next expected date
 - 📱 **Responsive Design**: Beautiful UI built with TailwindCSS for all devices
 - 🐳 **Docker Ready**: Fully containerized for easy deployment
 - 🔄 **Real-time Updates**: Instant balance and transaction updates
@@ -236,6 +245,7 @@ An API collection is available for testing. Import `backend/clarity_api_collecti
 - `PUT /api/transactions/{id}/` - Update a transaction
 - `DELETE /api/transactions/{id}/` - Delete a transaction
 - `POST /api/transactions/suggest-category/` - Top 3 category suggestions for a description
+- `GET /api/transactions/recurring/` - Detected recurring payments with next expected dates
 
 #### Categories
 
