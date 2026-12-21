@@ -4,9 +4,11 @@ Two steps, both deliberately simple so every decision can be explained:
 
 1. Group transactions that are "the same merchant".
    A description is reduced to its words (lower-case, numbers dropped, so store
-   ids like "#1234" disappear). Banks often append a location, so a key that
-   starts with a shorter key ("starbucks store oakland ca" starts with
-   "starbucks store") is folded into it. Income and expenses are kept apart.
+   ids like "#1234" disappear) and only the first MERCHANT_WORDS (2) are kept:
+   banks put the merchant name first and append locations after it
+   ("ACME CORP PAYROLL OAKLAND CA" -> "acme corp"). A key that starts with a
+   shorter key ("ikea san" starts with "ikea") is then folded into it, for
+   one-word merchants. Income and expenses are kept apart.
 
 2. Check that the dates are regular.
    Take the gaps in days between consecutive (distinct) dates. The series is
@@ -32,7 +34,8 @@ from typing import Callable, Hashable, Iterable, Sequence
 from transactions.ml.naive_bayes import tokenize
 
 MIN_OCCURRENCES = 3
-MIN_SHARE = 0.8
+MERCHANT_WORDS = 2
+MIN_SHARE = 0.7   # chosen on dev seeds by `manage.py evaluate_recurring`
 DAYS_PER_MONTH = 365.25 / 12
 
 
@@ -54,6 +57,10 @@ PERIODS = (
 
 def merchant_key(description: str) -> tuple[str, ...]:
     return tuple(tokenize(description))
+
+
+def group_key(description: str) -> tuple[str, ...]:
+    return merchant_key(description)[:MERCHANT_WORDS]
 
 
 def cluster_keys(keys: Iterable[tuple[str, ...]]) -> dict[tuple, tuple]:
@@ -114,9 +121,11 @@ def _display_name(descriptions: list[str]) -> str:
 def find_recurring(items: Iterable, date: Callable, description: Callable, amount: Callable,
                    kind: Callable[[object], Hashable], today,
                    min_occurrences: int = MIN_OCCURRENCES,
-                   min_share: float = MIN_SHARE) -> list[dict]:
+                   min_share: float = MIN_SHARE, detect: Callable | None = None) -> list[dict]:
+    """`detect(gaps)` can replace the gap rule (used by the evaluation to compare rules)."""
+    detect = detect or (lambda gaps: detect_period(gaps, min_share))
     items = list(items)
-    keys = {id(item): merchant_key(description(item)) for item in items}
+    keys = {id(item): group_key(description(item)) for item in items}
     roots = cluster_keys(k for k in keys.values() if k)
 
     groups = defaultdict(list)
@@ -134,7 +143,7 @@ def find_recurring(items: Iterable, date: Callable, description: Callable, amoun
         if len(dates) < min_occurrences:
             continue
         gaps = [(b - a).days for a, b in zip(dates, dates[1:])]
-        detected = detect_period(gaps, min_share)
+        detected = detect(gaps)
         if detected is None:
             continue
 

@@ -11,8 +11,6 @@ from django.utils import timezone
 from .analytics.anomalies import MIN_COUNT, THRESHOLD, find_anomalies
 from .analytics.forecast import backtest, forecast_next, mae
 from .analytics.monthly import month_key, monthly_series
-from .analytics.recurring import MIN_OCCURRENCES as RECURRING_MIN_OCCURRENCES
-from .analytics.recurring import MIN_SHARE as RECURRING_MIN_SHARE
 from .analytics.recurring import find_recurring
 from .models import Category, Transaction
 
@@ -23,6 +21,8 @@ FORECAST_BETA = 0.05
 BACKTEST_MIN_TRAIN = 3
 ANOMALY_LOG_SCALE = True
 ANOMALY_THRESHOLD = 5.0   # best F1 on dev seeds (the textbook 3.5 flags too much here)
+RECURRING_MIN_OCCURRENCES = 3   # chosen on dev seeds by `manage.py evaluate_recurring`
+RECURRING_MIN_SHARE = 0.7       # (see docs/recurring-payments.md)
 
 
 def today():

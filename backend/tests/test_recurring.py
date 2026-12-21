@@ -109,6 +109,15 @@ def test_weekly_cost_is_scaled_to_a_month():
     assert series["monthly_cost"] == pytest.approx(22.0 * 365.25 / 12 / 7)
 
 
+def test_location_suffixes_group_even_without_a_bare_description():
+    # Every line has a city appended, a different one each time: still one merchant.
+    cities = ["OAKLAND CA", "SAN FRANCISCO CA", "BERKELEY CA", "OAKLAND CA"]
+    items = [dict(t, description=f"ACME CORP PAYROLL {city}")
+             for t, city in zip(monthly("x", 25, 4), cities)]
+    [series] = run(items)
+    assert series["occurrences"] == 4 and series["key"] == "acme corp"
+
+
 def test_too_few_occurrences_is_not_a_series():
     assert run(monthly("Gym", 3, 2)) == []
 
